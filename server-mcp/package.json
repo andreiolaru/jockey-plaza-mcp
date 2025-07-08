@@ -1,0 +1,25 @@
+{
+  "name": "jockey-plaza-mcp-server",
+  "version": "1.0.0",
+  "description": "MCP server for Jockey Plaza mall navigation",
+  "main": "dist/server.js",
+  "scripts": {
+    "build": "tsc",
+    "start": "tsc && node dist/server.js",
+    "dev": "ts-node server.ts"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.15.0",
+    "puppeteer": "24.12.0",
+    "cheerio": "^1.0.0-rc.12"
+  },
+  "devDependencies": {
+    "@types/node": "24.0.10",
+    "typescript": "^5.0.0",
+    "ts-node": "^10.9.0",
+    "@types/cheerio": "^0.22.31"
+  },
+  "keywords": ["mcp", "mall", "navigation"],
+  "author": "",
+  "license": "MIT"
+}

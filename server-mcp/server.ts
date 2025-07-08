@@ -1,7 +1,8 @@
 import * as path from 'path';
 import { pathToFileURL } from 'url';
 import { HeadlessBrowser } from './headless-browser';
-import { MCPServer, Tool } from '@modelcontextprotocol/sdk';
+import { Tool } from '@modelcontextprotocol/sdk/types';
+import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 
 interface PlainObject {
     id: number;
@@ -48,6 +49,8 @@ class BrowserInstanceManager {
 
             console.log('Browser closed due to error.');
         }
+        // Return an empty array if an error occurred
+        return [];
     }
 }
 
@@ -61,14 +64,33 @@ const getListTool: Tool = {
         { name: 'from', type: 'string', description: 'The starting name (inclusive)' },
         { name: 'to', type: 'string', description: 'The ending name (inclusive)' }
     ],
-    execute: (params: { from: string, to: string }) => {
+    execute: (params: { from: string; to: string; }) => {
         const list = browserInstance.getList(params.from, params.to);
         return JSON.stringify(list);
+    },
+    inputSchema: {
+        type: "object",
+        properties: {
+            from: { type: "string", description: "The starting name (inclusive)" },
+            to: { type: "string", description: "The ending name (inclusive)" }
+        },
+        required: ["from", "to"]
     }
 };
 
-const server = new MCPServer({
+const server = new Server({
+    name: "jockey-plaza-mcp-server",
+    version: "1.0.0",
     tools: [getListTool]
 });
 
-server.start();
+// Connect the transport
+async function main() {
+  await server.connect(???);
+  console.error("Cocktail API server running on stdio");
+}
+
+main().catch(err => {
+  console.error("Fatal error:", err);
+  process.exit(1);
+});
