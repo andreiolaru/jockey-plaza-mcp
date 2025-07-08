@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Sample HTML for Headless Browser</title>
+</head>
+<body>
+    <div data-key="externalId" id="mappedin-map"></div>
+
+    <script src="src/index.ts"></script>
+    <script
+      type="module"
+      src="http://localhost:8080/assets/mappedin-web.js"
+      crossorigin="anonymous"
+    ></script>
+  <script>
+  window.mappedin = {
+      miKey: {
+          id: "63d95956c812ca001d1409ab",
+          key: "5p3CTxPIzxpos5bie9N2kwyhFpm0aAzMA0NzKNPLciRJzduS",
+      },
+      venue: "jockey-plaza-peru",
+      language: "es",
+  };
+
+  // Log as a string so Puppeteer can print the actual object
+//   console.log('window.mappedin:', JSON.stringify(window.mappedin));
+
+//   console.log('Inline script executed!');
+</script>
+  </body>
+</body>
+</html>
