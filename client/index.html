@@ -161,6 +161,194 @@
             padding: 5px 0;
             color: #555;
         }
+
+        /* Photo section styles */
+        .photo-section {
+            margin-top: 30px;
+            padding: 20px;
+            background-color: #f8f9fa;
+            border-radius: 6px;
+            border: 1px solid #e9ecef;
+        }
+        .photo-section h3 {
+            margin-top: 0;
+            color: #333;
+        }
+        .photo-upload-area {
+            border: 2px dashed #ccc;
+            border-radius: 8px;
+            padding: 40px 20px;
+            text-align: center;
+            cursor: pointer;
+            transition: border-color 0.3s, background-color 0.3s;
+            margin-bottom: 15px;
+        }
+        .photo-upload-area:hover {
+            border-color: #007bff;
+            background-color: #f0f7ff;
+        }
+        .photo-upload-area p {
+            color: #666;
+            margin: 10px 0 0;
+        }
+        .photo-upload-area input[type="file"] {
+            display: none;
+        }
+        .photo-buttons {
+            display: flex;
+            gap: 10px;
+            margin-top: 15px;
+        }
+        .photo-buttons button {
+            flex: 1;
+            padding: 10px 20px;
+            border: none;
+            border-radius: 6px;
+            font-size: 14px;
+            cursor: pointer;
+            transition: background-color 0.3s;
+        }
+        .btn-confirm {
+            background-color: #28a745;
+            color: white;
+        }
+        .btn-confirm:hover {
+            background-color: #218838;
+        }
+        .btn-cancel {
+            background-color: #dc3545;
+            color: white;
+        }
+        .btn-cancel:hover {
+            background-color: #c82333;
+        }
+        .btn-crop {
+            background-color: #007bff;
+            color: white;
+        }
+        .btn-crop:hover {
+            background-color: #0056b3;
+        }
+        .btn-secondary {
+            background-color: #6c757d;
+            color: white;
+        }
+        .btn-secondary:hover {
+            background-color: #5a6268;
+        }
+        .photo-preview {
+            text-align: center;
+            margin: 15px 0;
+        }
+        .photo-preview img {
+            max-width: 100%;
+            max-height: 400px;
+            border-radius: 6px;
+        }
+
+        /* Crop container - the border must be on the OUTER edges of the photo */
+        .crop-container {
+            position: relative;
+            display: inline-block;
+            margin: 15px auto;
+            /* No extra padding/margin so borders sit on the photo edges */
+        }
+        .crop-container img {
+            display: block;
+            max-width: 100%;
+            max-height: 400px;
+            user-select: none;
+            -webkit-user-drag: none;
+        }
+        .crop-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+        }
+        /* Dark overlay regions outside the crop area */
+        .crop-overlay-region {
+            position: absolute;
+            background-color: rgba(0, 0, 0, 0.5);
+            pointer-events: none;
+        }
+        /* The crop selection box - borders are on the outer edges of the photo initially */
+        .crop-selection {
+            position: absolute;
+            border: 2px solid #fff;
+            box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.5);
+            cursor: move;
+            box-sizing: border-box;
+        }
+        /* Corner handles */
+        .crop-handle {
+            position: absolute;
+            width: 20px;
+            height: 20px;
+            background-color: #fff;
+            border: 2px solid #007bff;
+            border-radius: 50%;
+            z-index: 10;
+        }
+        .crop-handle-tl {
+            top: -10px;
+            left: -10px;
+            cursor: nw-resize;
+        }
+        .crop-handle-tr {
+            top: -10px;
+            right: -10px;
+            cursor: ne-resize;
+        }
+        .crop-handle-bl {
+            bottom: -10px;
+            left: -10px;
+            cursor: sw-resize;
+        }
+        .crop-handle-br {
+            bottom: -10px;
+            right: -10px;
+            cursor: se-resize;
+        }
+        /* Edge handles */
+        .crop-handle-t {
+            top: -10px;
+            left: 50%;
+            transform: translateX(-50%);
+            cursor: n-resize;
+        }
+        .crop-handle-b {
+            bottom: -10px;
+            left: 50%;
+            transform: translateX(-50%);
+            cursor: s-resize;
+        }
+        .crop-handle-l {
+            top: 50%;
+            left: -10px;
+            transform: translateY(-50%);
+            cursor: w-resize;
+        }
+        .crop-handle-r {
+            top: 50%;
+            right: -10px;
+            transform: translateY(-50%);
+            cursor: e-resize;
+        }
+
+        .cropped-result {
+            text-align: center;
+            margin: 15px 0;
+        }
+        .cropped-result img {
+            max-width: 100%;
+            max-height: 400px;
+            border-radius: 6px;
+            border: 1px solid #e9ecef;
+        }
+
         @media (max-width: 768px) {
             .container {
                 margin: 10px;
@@ -177,7 +365,328 @@
     <div id="root"></div>
 
     <script type="text/babel">
-        const { useState } = React;
+        const { useState, useRef, useCallback, useEffect } = React;
+
+        /**
+         * PhotoCropper component - handles the interactive crop UI.
+         * Key fix: crop borders initialize at the outer edges of the photo,
+         * ensuring no gap between the crop border and the photo boundary.
+         */
+        function PhotoCropper({ imageSrc, onCropComplete, onCancel }) {
+            const imgRef = useRef(null);
+            const containerRef = useRef(null);
+            const [imgDimensions, setImgDimensions] = useState(null);
+            // Crop region as fractions (0-1) of the image dimensions.
+            // Initialized to full image so borders are on the outer edges.
+            const [crop, setCrop] = useState({ x: 0, y: 0, width: 1, height: 1 });
+            const [dragging, setDragging] = useState(null);
+            const dragStart = useRef(null);
+
+            const onImageLoad = useCallback(() => {
+                if (imgRef.current) {
+                    const { width, height } = imgRef.current.getBoundingClientRect();
+                    setImgDimensions({ width, height });
+                    // Reset crop to full image - borders on outer edges
+                    setCrop({ x: 0, y: 0, width: 1, height: 1 });
+                }
+            }, []);
+
+            // Convert fractional crop to pixel values
+            const getCropPx = useCallback(() => {
+                if (!imgDimensions) return { x: 0, y: 0, w: 0, h: 0 };
+                return {
+                    x: crop.x * imgDimensions.width,
+                    y: crop.y * imgDimensions.height,
+                    w: crop.width * imgDimensions.width,
+                    h: crop.height * imgDimensions.height,
+                };
+            }, [crop, imgDimensions]);
+
+            const clamp = (val, min, max) => Math.min(Math.max(val, min), max);
+
+            const handleMouseDown = useCallback((e, type) => {
+                e.preventDefault();
+                e.stopPropagation();
+                const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+                const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+                setDragging(type);
+                dragStart.current = { clientX, clientY, crop: { ...crop } };
+            }, [crop]);
+
+            const handleMouseMove = useCallback((e) => {
+                if (!dragging || !dragStart.current || !imgDimensions) return;
+                e.preventDefault();
+                const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+                const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+                const dx = (clientX - dragStart.current.clientX) / imgDimensions.width;
+                const dy = (clientY - dragStart.current.clientY) / imgDimensions.height;
+                const prev = dragStart.current.crop;
+
+                let newCrop = { ...prev };
+                const MIN_SIZE = 0.05; // Minimum 5% of image
+
+                if (dragging === 'move') {
+                    newCrop.x = clamp(prev.x + dx, 0, 1 - prev.width);
+                    newCrop.y = clamp(prev.y + dy, 0, 1 - prev.height);
+                } else if (dragging === 'tl') {
+                    const nx = clamp(prev.x + dx, 0, prev.x + prev.width - MIN_SIZE);
+                    const ny = clamp(prev.y + dy, 0, prev.y + prev.height - MIN_SIZE);
+                    newCrop.width = prev.width + (prev.x - nx);
+                    newCrop.height = prev.height + (prev.y - ny);
+                    newCrop.x = nx;
+                    newCrop.y = ny;
+                } else if (dragging === 'tr') {
+                    const nw = clamp(prev.width + dx, MIN_SIZE, 1 - prev.x);
+                    const ny = clamp(prev.y + dy, 0, prev.y + prev.height - MIN_SIZE);
+                    newCrop.width = nw;
+                    newCrop.height = prev.height + (prev.y - ny);
+                    newCrop.y = ny;
+                } else if (dragging === 'bl') {
+                    const nx = clamp(prev.x + dx, 0, prev.x + prev.width - MIN_SIZE);
+                    const nh = clamp(prev.height + dy, MIN_SIZE, 1 - prev.y);
+                    newCrop.width = prev.width + (prev.x - nx);
+                    newCrop.x = nx;
+                    newCrop.height = nh;
+                } else if (dragging === 'br') {
+                    newCrop.width = clamp(prev.width + dx, MIN_SIZE, 1 - prev.x);
+                    newCrop.height = clamp(prev.height + dy, MIN_SIZE, 1 - prev.y);
+                } else if (dragging === 't') {
+                    const ny = clamp(prev.y + dy, 0, prev.y + prev.height - MIN_SIZE);
+                    newCrop.height = prev.height + (prev.y - ny);
+                    newCrop.y = ny;
+                } else if (dragging === 'b') {
+                    newCrop.height = clamp(prev.height + dy, MIN_SIZE, 1 - prev.y);
+                } else if (dragging === 'l') {
+                    const nx = clamp(prev.x + dx, 0, prev.x + prev.width - MIN_SIZE);
+                    newCrop.width = prev.width + (prev.x - nx);
+                    newCrop.x = nx;
+                } else if (dragging === 'r') {
+                    newCrop.width = clamp(prev.width + dx, MIN_SIZE, 1 - prev.x);
+                }
+
+                setCrop(newCrop);
+            }, [dragging, imgDimensions]);
+
+            const handleMouseUp = useCallback(() => {
+                setDragging(null);
+                dragStart.current = null;
+            }, []);
+
+            useEffect(() => {
+                if (dragging) {
+                    window.addEventListener('mousemove', handleMouseMove);
+                    window.addEventListener('mouseup', handleMouseUp);
+                    window.addEventListener('touchmove', handleMouseMove, { passive: false });
+                    window.addEventListener('touchend', handleMouseUp);
+                    return () => {
+                        window.removeEventListener('mousemove', handleMouseMove);
+                        window.removeEventListener('mouseup', handleMouseUp);
+                        window.removeEventListener('touchmove', handleMouseMove);
+                        window.removeEventListener('touchend', handleMouseUp);
+                    };
+                }
+            }, [dragging, handleMouseMove, handleMouseUp]);
+
+            const applyCrop = useCallback(() => {
+                if (!imgRef.current) return;
+                const img = imgRef.current;
+                const canvas = document.createElement('canvas');
+                // Use natural image dimensions for full-resolution crop
+                const natW = img.naturalWidth;
+                const natH = img.naturalHeight;
+                const sx = crop.x * natW;
+                const sy = crop.y * natH;
+                const sw = crop.width * natW;
+                const sh = crop.height * natH;
+                canvas.width = sw;
+                canvas.height = sh;
+                const ctx = canvas.getContext('2d');
+                ctx.drawImage(img, sx, sy, sw, sh, 0, 0, sw, sh);
+                const dataUrl = canvas.toDataURL('image/jpeg', 0.92);
+                onCropComplete(dataUrl);
+            }, [crop, onCropComplete]);
+
+            const cropPx = getCropPx();
+
+            return (
+                <div>
+                    <div
+                        ref={containerRef}
+                        className="crop-container"
+                        style={{ position: 'relative', display: 'inline-block' }}
+                    >
+                        <img
+                            ref={imgRef}
+                            src={imageSrc}
+                            onLoad={onImageLoad}
+                            alt="Crop preview"
+                            style={{ display: 'block', maxWidth: '100%', maxHeight: '400px', userSelect: 'none' }}
+                            draggable={false}
+                        />
+                        {imgDimensions && (
+                            <div
+                                className="crop-selection"
+                                style={{
+                                    left: cropPx.x + 'px',
+                                    top: cropPx.y + 'px',
+                                    width: cropPx.w + 'px',
+                                    height: cropPx.h + 'px',
+                                }}
+                                onMouseDown={(e) => handleMouseDown(e, 'move')}
+                                onTouchStart={(e) => handleMouseDown(e, 'move')}
+                            >
+                                {/* Corner handles */}
+                                <div className="crop-handle crop-handle-tl"
+                                     onMouseDown={(e) => handleMouseDown(e, 'tl')}
+                                     onTouchStart={(e) => handleMouseDown(e, 'tl')} />
+                                <div className="crop-handle crop-handle-tr"
+                                     onMouseDown={(e) => handleMouseDown(e, 'tr')}
+                                     onTouchStart={(e) => handleMouseDown(e, 'tr')} />
+                                <div className="crop-handle crop-handle-bl"
+                                     onMouseDown={(e) => handleMouseDown(e, 'bl')}
+                                     onTouchStart={(e) => handleMouseDown(e, 'bl')} />
+                                <div className="crop-handle crop-handle-br"
+                                     onMouseDown={(e) => handleMouseDown(e, 'br')}
+                                     onTouchStart={(e) => handleMouseDown(e, 'br')} />
+                                {/* Edge handles */}
+                                <div className="crop-handle crop-handle-t"
+                                     onMouseDown={(e) => handleMouseDown(e, 't')}
+                                     onTouchStart={(e) => handleMouseDown(e, 't')} />
+                                <div className="crop-handle crop-handle-b"
+                                     onMouseDown={(e) => handleMouseDown(e, 'b')}
+                                     onTouchStart={(e) => handleMouseDown(e, 'b')} />
+                                <div className="crop-handle crop-handle-l"
+                                     onMouseDown={(e) => handleMouseDown(e, 'l')}
+                                     onTouchStart={(e) => handleMouseDown(e, 'l')} />
+                                <div className="crop-handle crop-handle-r"
+                                     onMouseDown={(e) => handleMouseDown(e, 'r')}
+                                     onTouchStart={(e) => handleMouseDown(e, 'r')} />
+                            </div>
+                        )}
+                    </div>
+                    <div className="photo-buttons">
+                        <button className="btn-crop" onClick={applyCrop}>Apply Crop</button>
+                        <button className="btn-cancel" onClick={onCancel}>Cancel</button>
+                    </div>
+                </div>
+            );
+        }
+
+        /**
+         * PhotoCapture component - handles the full flow:
+         * 1. Take/upload a photo
+         * 2. Confirm the photo
+         * 3. Crop with borders on the outer edges of the photo
+         */
+        function PhotoCapture() {
+            // States: 'idle' | 'preview' | 'cropping' | 'done'
+            const [step, setStep] = useState('idle');
+            const [photoSrc, setPhotoSrc] = useState(null);
+            const [croppedSrc, setCroppedSrc] = useState(null);
+            const fileInputRef = useRef(null);
+
+            const handleFileChange = (e) => {
+                const file = e.target.files[0];
+                if (!file) return;
+                const reader = new FileReader();
+                reader.onload = (ev) => {
+                    setPhotoSrc(ev.target.result);
+                    setStep('preview');
+                };
+                reader.readAsDataURL(file);
+                // Reset so the same file can be selected again
+                e.target.value = '';
+            };
+
+            const handleConfirm = () => {
+                setStep('cropping');
+            };
+
+            const handleRetake = () => {
+                setPhotoSrc(null);
+                setCroppedSrc(null);
+                setStep('idle');
+            };
+
+            const handleCropComplete = (dataUrl) => {
+                setCroppedSrc(dataUrl);
+                setStep('done');
+            };
+
+            const handleCropCancel = () => {
+                setStep('preview');
+            };
+
+            const handleStartOver = () => {
+                setPhotoSrc(null);
+                setCroppedSrc(null);
+                setStep('idle');
+            };
+
+            return (
+                <div className="photo-section">
+                    <h3>Photo Capture & Crop</h3>
+
+                    {step === 'idle' && (
+                        <div>
+                            <div
+                                className="photo-upload-area"
+                                onClick={() => fileInputRef.current && fileInputRef.current.click()}
+                            >
+                                <input
+                                    ref={fileInputRef}
+                                    type="file"
+                                    accept="image/*"
+                                    capture="environment"
+                                    onChange={handleFileChange}
+                                />
+                                <p><strong>Tap to take a photo or upload one</strong></p>
+                                <p>Supports camera capture and file upload</p>
+                            </div>
+                        </div>
+                    )}
+
+                    {step === 'preview' && photoSrc && (
+                        <div>
+                            <p><strong>Preview your photo:</strong></p>
+                            <div className="photo-preview">
+                                <img src={photoSrc} alt="Photo preview" />
+                            </div>
+                            <div className="photo-buttons">
+                                <button className="btn-confirm" onClick={handleConfirm}>Confirm & Crop</button>
+                                <button className="btn-cancel" onClick={handleRetake}>Retake</button>
+                            </div>
+                        </div>
+                    )}
+
+                    {step === 'cropping' && photoSrc && (
+                        <div>
+                            <p><strong>Drag the handles to crop your photo:</strong></p>
+                            <div style={{ textAlign: 'center' }}>
+                                <PhotoCropper
+                                    imageSrc={photoSrc}
+                                    onCropComplete={handleCropComplete}
+                                    onCancel={handleCropCancel}
+                                />
+                            </div>
+                        </div>
+                    )}
+
+                    {step === 'done' && croppedSrc && (
+                        <div>
+                            <p><strong>Cropped result:</strong></p>
+                            <div className="cropped-result">
+                                <img src={croppedSrc} alt="Cropped photo" />
+                            </div>
+                            <div className="photo-buttons">
+                                <button className="btn-crop" onClick={() => setStep('cropping')}>Re-crop</button>
+                                <button className="btn-secondary" onClick={handleStartOver}>New Photo</button>
+                            </div>
+                        </div>
+                    )}
+                </div>
+            );
+        }
 
         function App() {
             const [from, setFrom] = useState('');
@@ -188,7 +697,7 @@
 
             const handleSubmit = async (e) => {
                 e.preventDefault();
-                
+
                 if (!from.trim() || !to.trim()) {
                     setError('Please enter both from and to locations');
                     return;
@@ -204,9 +713,9 @@
                         headers: {
                             'Content-Type': 'application/json',
                         },
-                        body: JSON.stringify({ 
-                            from: from.trim(), 
-                            to: to.trim() 
+                        body: JSON.stringify({
+                            from: from.trim(),
+                            to: to.trim()
                         }),
                     });
 
@@ -227,7 +736,7 @@
             return (
                 <div className="container">
                     <div className="header">
-                        <h1>🏢 Jockey Plaza Navigation</h1>
+                        <h1>Jockey Plaza Navigation</h1>
                         <p>Get directions between locations in the mall</p>
                     </div>
 
@@ -263,21 +772,21 @@
 
                     {loading && (
                         <div className="loading">
-                            🔍 Searching for the best route...
+                            Searching for the best route...
                         </div>
                     )}
 
                     {error && (
                         <div className="error">
-                            ❌ {error}
+                            {error}
                         </div>
                     )}
 
                     {results && (
                         <div className="results">
-                            <h3>🗺️ Directions from {from} to {to}</h3>
-                            
-                            <h4>📋 Step-by-step directions:</h4>
+                            <h3>Directions from {from} to {to}</h3>
+
+                            <h4>Step-by-step directions:</h4>
                             <ol className="directions-list">
                                 {results.Directions.map((direction, index) => (
                                     <li key={index}>
@@ -287,6 +796,8 @@
                             </ol>
                         </div>
                     )}
+
+                    <PhotoCapture />
                 </div>
             );
         }
